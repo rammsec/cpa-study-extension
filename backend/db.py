@@ -22,7 +22,7 @@ def _connect(db_path: Optional[Path] = None) -> sqlite3.Connection:
 
 def init_db(db_path: Optional[Path] = None) -> None:
     """Initialize the SQLite schema."""
-    with _connect(db_path) as conn:
+    with contextlib.closing(_connect(db_path)) as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS notes (
@@ -67,7 +67,7 @@ def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
 def get_by_url_and_mode(
     url: str, voice_mode: str, db_path: Optional[Path] = None
 ) -> Optional[dict[str, Any]]:
-    with _connect(db_path) as conn:
+    with contextlib.closing(_connect(db_path)) as conn:
         row = conn.execute(
             "SELECT * FROM notes WHERE url = ? AND voice_mode = ?",
             (url, voice_mode),
@@ -88,7 +88,7 @@ def save_note(
     db_path: Optional[Path] = None,
 ) -> dict[str, Any]:
     now = datetime.now(timezone.utc).isoformat()
-    with _connect(db_path) as conn:
+    with contextlib.closing(_connect(db_path)) as conn:
         existing = conn.execute(
             "SELECT id, created_at FROM notes WHERE url = ? AND voice_mode = ?",
             (url, voice_mode),
@@ -143,7 +143,7 @@ def save_note(
 
 
 def list_notes(limit: int = 50, db_path: Optional[Path] = None) -> list[dict[str, Any]]:
-    with _connect(db_path) as conn:
+    with contextlib.closing(_connect(db_path)) as conn:
         rows = conn.execute(
             """
             SELECT * FROM notes
@@ -156,13 +156,13 @@ def list_notes(limit: int = 50, db_path: Optional[Path] = None) -> list[dict[str
 
 
 def get_note(note_id: int, db_path: Optional[Path] = None) -> Optional[dict[str, Any]]:
-    with _connect(db_path) as conn:
+    with contextlib.closing(_connect(db_path)) as conn:
         row = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
     return _row_to_dict(row) if row else None
 
 
 def delete_note(note_id: int, db_path: Optional[Path] = None) -> bool:
-    with _connect(db_path) as conn:
+    with contextlib.closing(_connect(db_path)) as conn:
         cur = conn.execute("DELETE FROM notes WHERE id = ?", (note_id,))
         conn.commit()
     return cur.rowcount > 0

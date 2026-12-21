@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import io
+import os
+import tempfile
 import wave
 from pathlib import Path
 from typing import Optional
@@ -98,6 +100,21 @@ async def _synthesize_with_edge_async(
     return output_path.name, "audio/mpeg"
 
 
+def _atomic_write_bytes(output_path: Path, data: bytes) -> None:
+    """Write audio bytes atomically to avoid corrupt partial files on Windows."""
+    fd, tmp_name = tempfile.mkstemp(dir=str(output_path.parent), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as tmp_file:
+            tmp_file.write(data)
+        os.replace(tmp_name, output_path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
 def _synthesize_silent_wav(output_path: Path) -> tuple[str, str]:
     """Tiny valid WAV used only in DEMO_MODE / unit tests when no TTS engine is installed."""
     sample_rate = 16000
@@ -108,7 +125,7 @@ def _synthesize_silent_wav(output_path: Path) -> tuple[str, str]:
         wf.setsampwidth(2)
         wf.setframerate(sample_rate)
         wf.writeframes(b"\x00\x00" * (sample_rate * duration_sec))
-    output_path.write_bytes(buf.getvalue())
+    _atomic_write_bytes(output_path, buf.getvalue())
     return output_path.name, "audio/wav"
 
 
@@ -121,11 +138,16 @@ def generate_audio(
 ) -> tuple[Optional[str], Optional[str], Optional[str]]:
     """Generate audio file and return (filename, mime_type, provider_used).
 
-    Never raises if TTS packages are unavailable in DEMO_MODE; otherwise raises
-    a clear error when all configured free providers fail.
+    Short-circuits to a silent demo WAV when DEMO_MODE is enabled so local
+    tests and UI previews never hang on external TTS providers.
     """
     target_dir = audio_dir or config.AUDIO_DIR
     target_dir.mkdir(parents=True, exist_ok=True)
+
+    if config.DEMO_MODE:
+        filename = _make_filename(url, voice_mode, "wav")
+        name, mime = _synthesize_silent_wav(target_dir / filename)
+        return name, mime, "demo"
 
     provider = config.TTS_PROVIDER
     errors: list[str] = []

@@ -52,6 +52,13 @@ async function extractActiveTabContent() {
     throw new Error("No active browser tab found.");
   }
 
+  const tabUrl = tab.url || "";
+  if (tabUrl && !/^https?:\/\//i.test(tabUrl)) {
+    throw new Error(
+      "This page cannot be read (try an http:// or https:// CPA study webpage)."
+    );
+  }
+
   const results = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     func: () => {
@@ -59,6 +66,7 @@ async function extractActiveTabContent() {
         document.querySelector("article") ||
         document.querySelector("main") ||
         document.body;
+      if (!container) return null;
       const clone = container.cloneNode(true);
       clone
         .querySelectorAll("script, style, nav, footer, header, aside, noscript")
