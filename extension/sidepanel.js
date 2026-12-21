@@ -118,20 +118,57 @@ async function extractActiveTabContent() {
   const results = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     func: () => {
-      const container =
-        document.querySelector("article") ||
-        document.querySelector("main") ||
-        document.body;
-      if (!container) return null;
-      const clone = container.cloneNode(true);
-      clone
-        .querySelectorAll("script, style, nav, footer, header, aside, noscript")
-        .forEach((el) => el.remove());
-      const text = (clone.innerText || "").replace(/\n{3,}/g, "\n\n").trim();
+      const selected = (window.getSelection?.()?.toString() || "").trim();
+      if (selected.length >= 30) {
+        return {
+          url: window.location.href,
+          title: document.title || "CPA Topic",
+          content: selected,
+        };
+      }
+
+      const extractFrom = (el) => {
+        if (!el) return "";
+        const clone = el.cloneNode(true);
+        clone
+          .querySelectorAll("script, style, noscript, svg, canvas, iframe")
+          .forEach((node) => node.remove());
+        // Remove nav/footer only when reading from body so we keep main content
+        if (el === document.body) {
+          clone
+            .querySelectorAll("nav, footer, aside")
+            .forEach((node) => node.remove());
+        }
+        return (clone.textContent || "")
+          .replace(/[ \t]+/g, " ")
+          .replace(/\n{3,}/g, "\n\n")
+          .trim();
+      };
+
+      const candidates = [
+        document.querySelector("article"),
+        document.querySelector("main"),
+        document.body,
+      ];
+
+      let bestText = "";
+      for (const candidate of candidates) {
+        const txt = extractFrom(candidate);
+        if (txt.length > bestText.length) {
+          bestText = txt;
+        }
+        if (bestText.length >= 150) break;
+      }
+
+      // Final fallback to live body.innerText
+      if (bestText.length < 30 && document.body) {
+        bestText = (document.body.innerText || "").trim();
+      }
+
       return {
         url: window.location.href,
         title: document.title || "CPA Topic",
-        content: text,
+        content: bestText,
       };
     },
   });
