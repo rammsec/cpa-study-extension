@@ -1,4 +1,16 @@
-const API_BASE = "http://127.0.0.1:8000";
+const STORAGE_NOTES_KEY = "cpa_saved_notes";
+const STORAGE_API_KEY = "gemini_api_key";
+const STORAGE_MODEL_KEY = "gemini_model";
+const MAX_INPUT_CHARS = 30000;
+
+const SYSTEM_PROMPT = `You are an expert CPA (Certified Public Accountant) tutor who explains complex accounting, auditing, tax, and business concepts in Simple Technical English.
+
+Rules:
+- Use short, clear sentences and plain everyday words.
+- Keep official CPA terms, but define each term immediately in simple words.
+- Make analogies relatable to everyday life (e.g., coffee shop, home rent, savings jar, gym membership).
+- Focus on what actually matters for passing the CPA exam.
+- Return ONLY valid JSON matching the requested schema. Do not wrap in markdown fences.`;
 
 const statusBadge = document.getElementById("statusBadge");
 const statusMessage = document.getElementById("statusMessage");
@@ -9,41 +21,85 @@ const resultContainer = document.getElementById("resultContainer");
 
 const tabSummary = document.getElementById("tabSummary");
 const tabHistory = document.getElementById("tabHistory");
+const tabSettings = document.getElementById("tabSettings");
 const summaryView = document.getElementById("summaryView");
 const historyView = document.getElementById("historyView");
+const settingsView = document.getElementById("settingsView");
+
 const reloadHistoryBtn = document.getElementById("reloadHistoryBtn");
 const historyList = document.getElementById("historyList");
 
-const audioCard = document.getElementById("audioCard");
-const audioPlayer = document.getElementById("audioPlayer");
-const audioProvider = document.getElementById("audioProvider");
-const downloadAudio = document.getElementById("downloadAudio");
+const geminiApiKeyInput = document.getElementById("geminiApiKey");
+const geminiModelSelect = document.getElementById("geminiModel");
+const saveSettingsBtn = document.getElementById("saveSettingsBtn");
+const settingsMessage = document.getElementById("settingsMessage");
+
+const playBtn = document.getElementById("playBtn");
+const pauseBtn = document.getElementById("pauseBtn");
+const stopBtn = document.getElementById("stopBtn");
+const nowSpeaking = document.getElementById("nowSpeaking");
+const turnCounter = document.getElementById("turnCounter");
+
+let currentScript = [];
+let currentVoiceMode = "conversation";
+let currentSpeed = 1;
+let speechIndex = 0;
+let isPlaying = false;
+let isPaused = false;
 
 function setStatus(text, isError = false) {
   statusMessage.textContent = text;
   statusMessage.classList.toggle("error", isError);
 }
 
-async function checkHealth() {
-  try {
-    const res = await fetch(`${API_BASE}/health`);
-    if (!res.ok) throw new Error("Server returned error");
-    const data = await res.json();
-    if (data.demo_mode) {
-      statusBadge.textContent = "Demo Mode";
-      statusBadge.className = "badge badge-ok";
-    } else if (data.gemini_configured) {
-      statusBadge.textContent = "Ready";
-      statusBadge.className = "badge badge-ok";
-    } else {
-      statusBadge.textContent = "Add API Key";
-      statusBadge.className = "badge badge-err";
-    }
-  } catch {
-    statusBadge.textContent = "Server Offline";
+function setSettingsMessage(text, isError = false) {
+  settingsMessage.textContent = text;
+  settingsMessage.classList.toggle("error", isError);
+}
+
+async function getSettings() {
+  const data = await chrome.storage.local.get([STORAGE_API_KEY, STORAGE_MODEL_KEY]);
+  return {
+    apiKey: (data[STORAGE_API_KEY] || "").trim(),
+    model: (data[STORAGE_MODEL_KEY] || "gemini-2.5-flash").trim(),
+  };
+}
+
+async function refreshBadge() {
+  const { apiKey, model } = await getSettings();
+  geminiApiKeyInput.value = apiKey;
+  geminiModelSelect.value = model;
+  if (apiKey) {
+    statusBadge.textContent = "Ready";
+    statusBadge.className = "badge badge-ok";
+  } else {
+    statusBadge.textContent = "Add API Key";
     statusBadge.className = "badge badge-err";
-    setStatus("Start the local backend using start.bat", true);
+    setStatus("Open Settings tab and paste your free Gemini API key.", true);
   }
+}
+
+async function loadSavedNotes() {
+  const data = await chrome.storage.local.get([STORAGE_NOTES_KEY]);
+  return Array.isArray(data[STORAGE_NOTES_KEY]) ? data[STORAGE_NOTES_KEY] : [];
+}
+
+async function saveNoteToStorage(note) {
+  const notes = await loadSavedNotes();
+  const idx = notes.findIndex(
+    (n) => n.url === note.url && n.voice_mode === note.voice_mode
+  );
+  if (idx >= 0) {
+    notes.splice(idx, 1);
+  }
+  notes.unshift(note);
+  await chrome.storage.local.set({ [STORAGE_NOTES_KEY]: notes.slice(0, 100) });
+  return note;
+}
+
+async function findCachedNote(url, voiceMode) {
+  const notes = await loadSavedNotes();
+  return notes.find((n) => n.url === url && n.voice_mode === voiceMode) || null;
 }
 
 async function extractActiveTabContent() {
@@ -87,46 +143,223 @@ async function extractActiveTabContent() {
   return data;
 }
 
-function renderNote(note) {
-  const summary = note.summary || {};
-  document.getElementById("topicTitle").textContent = summary.title || note.title;
-  const cachedTag = note.cached ? "Loaded from local DB" : "Saved to local DB";
-  const modeLabel =
-    note.voice_mode === "lecturer" ? "Lecturer" : "2-Person Conversation";
-  document.getElementById("topicMeta").textContent = `${modeLabel} · ${cachedTag}`;
-  document.getElementById("tldrText").textContent = summary.tldr || "";
+function buildUserPrompt(title, url, content, voiceMode) {
+  const clipped = content.slice(0, MAX_INPUT_CHARS);
+  const scriptInstructions =
+    voiceMode === "lecturer"
+      ? 'Create an audio script of 4 to 8 short spoken segments with "speaker": "lecturer". Use a warm, calm, clear tone like a helpful professor explaining the topic with one analogy.'
+      : 'Create a natural 2-person podcast conversation of 8 to 12 short turns alternating between "speaker": "tutor" and "speaker": "student". The student asks realistic beginner questions and the tutor answers simply with an analogy and an exam tip.';
 
-  // Audio player
-  if (note.audio_url) {
-    const fullAudioUrl = `${API_BASE}${note.audio_url}`;
-    audioPlayer.src = fullAudioUrl;
-    audioProvider.textContent = note.tts_provider || "audio";
-    downloadAudio.href = fullAudioUrl;
-    downloadAudio.setAttribute(
-      "download",
-      note.audio_filename || "cpa-study-audio.mp3"
-    );
-    audioCard.classList.remove("hidden");
-  } else {
-    audioCard.classList.add("hidden");
-    if (note.audio_error) {
-      setStatus(`Summary ready, but audio failed: ${note.audio_error}`, true);
-    }
+  return `Summarize the following CPA study webpage into JSON.
+
+Page Title: ${title}
+Page URL: ${url}
+Voice Mode: ${voiceMode}
+Audio Script Instructions: ${scriptInstructions}
+
+Required JSON schema:
+{
+  "title": "Clean short topic title",
+  "tldr": "One clear paragraph in Simple Technical English summarizing the topic.",
+  "key_concepts": [
+    {"term": "Term name", "explanation": "Short plain-English explanation"}
+  ],
+  "analogies": [
+    {"concept": "Concept name", "analogy": "Everyday analogy", "example": "Short concrete numeric or practical example"}
+  ],
+  "exam_tips": ["Practical CPA exam tip or common trap to avoid"],
+  "flashcards": [
+    {"question": "Short recall question", "answer": "Short clear answer"}
+  ],
+  "script": [
+    {"speaker": "tutor", "text": "Spoken line with no markdown or bullet symbols"}
+  ]
+}
+
+Webpage Content:
+${clipped}`;
+}
+
+function extractJson(rawText) {
+  let text = (rawText || "").trim();
+  if (text.startsWith("```")) {
+    text = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  }
+  return JSON.parse(text);
+}
+
+async function callGeminiDirect({ apiKey, model, title, url, content, voiceMode }) {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    model
+  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      contents: [
+        {
+          role: "user",
+          parts: [{ text: buildUserPrompt(title, url, content, voiceMode) }],
+        },
+      ],
+      generationConfig: {
+        temperature: 0.4,
+        responseMimeType: "application/json",
+      },
+    }),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = data?.error?.message || `Gemini API error (${res.status})`;
+    throw new Error(msg);
   }
 
-  // Key concepts
+  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!rawText) {
+    throw new Error("Gemini returned an empty response. Try again.");
+  }
+
+  const parsed = extractJson(rawText);
+  if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.script)) {
+    throw new Error("AI response was missing the audio script. Try again.");
+  }
+  return parsed;
+}
+
+// --- Built-in Multi-Voice Speech Synthesis ---
+
+function pickVoice(speaker, voiceMode) {
+  const voices = window.speechSynthesis.getVoices();
+  const english = voices.filter((v) => /^en(-|_)/i.test(v.lang));
+  const pool = english.length ? english : voices;
+  if (!pool.length) return null;
+
+  if (voiceMode === "lecturer" || speaker === "lecturer") {
+    return pool[0];
+  }
+  // Pick two distinct voices when available for Tutor vs Student
+  if (speaker === "student") {
+    return pool[1] || pool[0];
+  }
+  return pool[0];
+}
+
+function stopSpeech() {
+  isPlaying = false;
+  isPaused = false;
+  speechIndex = 0;
+  window.speechSynthesis.cancel();
+  nowSpeaking.textContent = "Ready to play.";
+  turnCounter.textContent = currentScript.length
+    ? `0 / ${currentScript.length}`
+    : "";
+}
+
+function speakNextTurn() {
+  if (!isPlaying) return;
+  if (speechIndex >= currentScript.length) {
+    isPlaying = false;
+    isPaused = false;
+    speechIndex = 0;
+    nowSpeaking.textContent = "Finished playing.";
+    turnCounter.textContent = `${currentScript.length} / ${currentScript.length}`;
+    return;
+  }
+
+  const turn = currentScript[speechIndex];
+  const speaker = (turn.speaker || "tutor").toLowerCase();
+  const text = (turn.text || "").trim();
+  if (!text) {
+    speechIndex += 1;
+    speakNextTurn();
+    return;
+  }
+
+  const utter = new SpeechSynthesisUtterance(text);
+  const voice = pickVoice(speaker, currentVoiceMode);
+  if (voice) utter.voice = voice;
+  utter.rate = currentSpeed;
+  // Slightly different pitch helps distinguish Tutor vs Student even on 1-voice systems
+  if (currentVoiceMode === "conversation") {
+    utter.pitch = speaker === "student" ? 1.12 : 0.96;
+  }
+
+  nowSpeaking.textContent = `${speaker.toUpperCase()}: ${text.slice(0, 80)}${
+    text.length > 80 ? "…" : ""
+  }`;
+  turnCounter.textContent = `${speechIndex + 1} / ${currentScript.length}`;
+
+  utter.onend = () => {
+    if (!isPlaying) return;
+    speechIndex += 1;
+    setTimeout(speakNextTurn, 250);
+  };
+  utter.onerror = () => {
+    if (!isPlaying) return;
+    isPlaying = false;
+    nowSpeaking.textContent = "Audio playback stopped.";
+  };
+
+  window.speechSynthesis.speak(utter);
+}
+
+function playSpeech() {
+  if (!currentScript.length) {
+    nowSpeaking.textContent = "No script to play yet.";
+    return;
+  }
+  if (isPaused && window.speechSynthesis.paused) {
+    isPaused = false;
+    isPlaying = true;
+    window.speechSynthesis.resume();
+    return;
+  }
+  window.speechSynthesis.cancel();
+  isPlaying = true;
+  isPaused = false;
+  if (speechIndex >= currentScript.length) {
+    speechIndex = 0;
+  }
+  speakNextTurn();
+}
+
+function pauseSpeech() {
+  if (isPlaying && !isPaused) {
+    isPaused = true;
+    window.speechSynthesis.pause();
+    nowSpeaking.textContent = "Paused.";
+  }
+}
+
+function renderNote(note) {
+  stopSpeech();
+  const summary = note.summary || {};
+  currentScript = Array.isArray(note.script) ? note.script : [];
+  currentVoiceMode = note.voice_mode || "conversation";
+
+  document.getElementById("topicTitle").textContent = summary.title || note.title;
+  const cachedTag = note.cached ? "Loaded from Chrome" : "Saved in Chrome";
+  const modeLabel =
+    currentVoiceMode === "lecturer" ? "Lecturer" : "2-Person Conversation";
+  document.getElementById("topicMeta").textContent = `${modeLabel} · ${cachedTag}`;
+  document.getElementById("tldrText").textContent = summary.tldr || "";
+  turnCounter.textContent = currentScript.length
+    ? `0 / ${currentScript.length}`
+    : "";
+
   const conceptsList = document.getElementById("conceptsList");
   conceptsList.innerHTML = "";
   (summary.key_concepts || []).forEach((item) => {
     const li = document.createElement("li");
     const strong = document.createElement("strong");
-    strong.textContent = `${item.term}: `;
-    li.appendChild(strong);
-    li.appendChild(document.createTextNode(item.explanation || ""));
+    strong.textContent = `${item.term || "Concept"}: `;
+    li.append(strong, document.createTextNode(item.explanation || ""));
     conceptsList.appendChild(li);
   });
 
-  // Analogies
   const analogiesList = document.getElementById("analogiesList");
   analogiesList.innerHTML = "";
   (summary.analogies || []).forEach((item) => {
@@ -145,7 +378,6 @@ function renderNote(note) {
     analogiesList.appendChild(div);
   });
 
-  // Exam tips
   const tipsList = document.getElementById("tipsList");
   tipsList.innerHTML = "";
   (summary.exam_tips || []).forEach((tip) => {
@@ -154,7 +386,6 @@ function renderNote(note) {
     tipsList.appendChild(li);
   });
 
-  // Flashcards
   const flashcardsList = document.getElementById("flashcardsList");
   flashcardsList.innerHTML = "";
   (summary.flashcards || []).forEach((card) => {
@@ -171,10 +402,9 @@ function renderNote(note) {
     flashcardsList.appendChild(wrap);
   });
 
-  // Script
   const scriptList = document.getElementById("scriptList");
   scriptList.innerHTML = "";
-  (note.script || []).forEach((line) => {
+  currentScript.forEach((line) => {
     const p = document.createElement("p");
     p.className = "script-line";
     const tag = document.createElement("span");
@@ -188,36 +418,59 @@ function renderNote(note) {
 }
 
 async function runSummarize(forceRefresh = false) {
+  const { apiKey, model } = await getSettings();
+  if (!apiKey) {
+    setStatus("Please paste your free Gemini API key in Settings first.", true);
+    switchTab("settings");
+    return;
+  }
+
   summarizeBtn.disabled = true;
   refreshBtn.disabled = true;
-  setStatus("Reading webpage and creating summary + audio…");
+  setStatus("Reading webpage and creating summary + script…");
 
   try {
     const page = await extractActiveTabContent();
-    const res = await fetch(`${API_BASE}/summarize`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        url: page.url,
-        title: page.title,
-        content: page.content,
-        voice_mode: voiceModeEl.value,
-        force_refresh: forceRefresh,
-      }),
+    const voiceMode = voiceModeEl.value;
+
+    if (!forceRefresh) {
+      const cached = await findCachedNote(page.url, voiceMode);
+      if (cached) {
+        renderNote({ ...cached, cached: true });
+        setStatus("Loaded saved summary from Chrome!");
+        return;
+      }
+    }
+
+    const aiResult = await callGeminiDirect({
+      apiKey,
+      model,
+      title: page.title,
+      url: page.url,
+      content: page.content,
+      voiceMode,
     });
 
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.detail || "Summarization failed.");
-    }
-    renderNote(data);
-    if (!data.audio_error) {
-      setStatus(
-        data.cached
-          ? "Loaded saved summary & audio!"
-          : "Summary and audio are ready!"
-      );
-    }
+    const note = {
+      id: `${Date.now()}`,
+      url: page.url,
+      title: aiResult.title || page.title,
+      voice_mode: voiceMode,
+      summary: {
+        title: aiResult.title || page.title,
+        tldr: aiResult.tldr || "",
+        key_concepts: aiResult.key_concepts || [],
+        analogies: aiResult.analogies || [],
+        exam_tips: aiResult.exam_tips || [],
+        flashcards: aiResult.flashcards || [],
+      },
+      script: aiResult.script || [],
+      updated_at: new Date().toISOString(),
+    };
+
+    await saveNoteToStorage(note);
+    renderNote({ ...note, cached: false });
+    setStatus("Summary ready! Click Play to listen.");
   } catch (err) {
     setStatus(err.message || "Something went wrong.", true);
   } finally {
@@ -227,80 +480,99 @@ async function runSummarize(forceRefresh = false) {
 }
 
 async function loadHistory() {
-  historyList.innerHTML = "<p class='meta-text'>Loading saved notes…</p>";
-  try {
-    const res = await fetch(`${API_BASE}/history`);
-    const data = await res.json();
-    const items = data.items || [];
-    if (!items.length) {
-      historyList.innerHTML =
-        "<p class='meta-text'>No saved CPA topics yet. Click Read & Summarise on any study page.</p>";
-      return;
-    }
-    historyList.innerHTML = "";
-    items.forEach((item) => {
-      const card = document.createElement("div");
-      card.className = "history-item";
-      const title = document.createElement("p");
-      title.className = "history-item-title";
-      title.textContent = item.title;
-      const meta = document.createElement("p");
-      meta.className = "meta-text";
-      meta.textContent = `${item.voice_mode} · ${item.updated_at.slice(0, 10)}`;
-
-      const actions = document.createElement("div");
-      actions.className = "history-actions";
-      const openBtn = document.createElement("button");
-      openBtn.className = "btn-small";
-      openBtn.textContent = "Open";
-      openBtn.addEventListener("click", () => {
-        renderNote({ ...item, cached: true });
-        switchTab("summary");
-      });
-
-      const delBtn = document.createElement("button");
-      delBtn.className = "btn-small";
-      delBtn.textContent = "Delete";
-      delBtn.addEventListener("click", async () => {
-        await fetch(`${API_BASE}/notes/${item.id}`, { method: "DELETE" });
-        loadHistory();
-      });
-
-      actions.append(openBtn, delBtn);
-      card.append(title, meta, actions);
-      historyList.appendChild(card);
-    });
-  } catch {
-    historyList.innerHTML =
-      "<p class='status-text error'>Could not connect to local server.</p>";
+  const notes = await loadSavedNotes();
+  historyList.innerHTML = "";
+  if (!notes.length) {
+    const p = document.createElement("p");
+    p.className = "meta-text";
+    p.textContent = "No saved CPA topics yet. Click Read & Summarise on any study page.";
+    historyList.appendChild(p);
+    return;
   }
+
+  notes.forEach((item) => {
+    const card = document.createElement("div");
+    card.className = "history-item";
+    const title = document.createElement("p");
+    title.className = "history-item-title";
+    title.textContent = item.title;
+    const meta = document.createElement("p");
+    meta.className = "meta-text";
+    meta.textContent = `${item.voice_mode} · ${(item.updated_at || "").slice(0, 10)}`;
+
+    const actions = document.createElement("div");
+    actions.className = "history-actions";
+    const openBtn = document.createElement("button");
+    openBtn.className = "btn-small";
+    openBtn.textContent = "Open";
+    openBtn.addEventListener("click", () => {
+      renderNote({ ...item, cached: true });
+      switchTab("summary");
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.className = "btn-small";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", async () => {
+      const all = await loadSavedNotes();
+      const filtered = all.filter((n) => n.id !== item.id);
+      await chrome.storage.local.set({ [STORAGE_NOTES_KEY]: filtered });
+      loadHistory();
+    });
+
+    actions.append(openBtn, delBtn);
+    card.append(title, meta, actions);
+    historyList.appendChild(card);
+  });
 }
 
 function switchTab(tab) {
-  const isSummary = tab === "summary";
-  tabSummary.classList.toggle("active", isSummary);
-  tabHistory.classList.toggle("active", !isSummary);
-  summaryView.classList.toggle("hidden", !isSummary);
-  historyView.classList.toggle("hidden", isSummary);
-  if (!isSummary) {
-    loadHistory();
-  }
+  tabSummary.classList.toggle("active", tab === "summary");
+  tabHistory.classList.toggle("active", tab === "history");
+  tabSettings.classList.toggle("active", tab === "settings");
+  summaryView.classList.toggle("hidden", tab !== "summary");
+  historyView.classList.toggle("hidden", tab !== "history");
+  settingsView.classList.toggle("hidden", tab !== "settings");
+  if (tab === "history") loadHistory();
 }
+
+saveSettingsBtn.addEventListener("click", async () => {
+  const apiKey = geminiApiKeyInput.value.trim();
+  const model = geminiModelSelect.value;
+  await chrome.storage.local.set({
+    [STORAGE_API_KEY]: apiKey,
+    [STORAGE_MODEL_KEY]: model,
+  });
+  await refreshBadge();
+  setSettingsMessage(
+    apiKey ? "Settings saved on this laptop!" : "API key cleared.",
+    !apiKey
+  );
+  if (apiKey) setStatus("Ready! Click Read & Summarise on any CPA page.");
+});
 
 summarizeBtn.addEventListener("click", () => runSummarize(false));
 refreshBtn.addEventListener("click", () => runSummarize(true));
 tabSummary.addEventListener("click", () => switchTab("summary"));
 tabHistory.addEventListener("click", () => switchTab("history"));
+tabSettings.addEventListener("click", () => switchTab("settings"));
 reloadHistoryBtn.addEventListener("click", loadHistory);
+
+playBtn.addEventListener("click", playSpeech);
+pauseBtn.addEventListener("click", pauseSpeech);
+stopBtn.addEventListener("click", stopSpeech);
 
 document.querySelectorAll(".speed-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
-    const speed = Number(btn.dataset.speed || "1");
-    audioPlayer.playbackRate = speed;
+    currentSpeed = Number(btn.dataset.speed || "1");
     document
       .querySelectorAll(".speed-btn")
       .forEach((b) => b.classList.toggle("active", b === btn));
+    if (isPlaying && !isPaused) {
+      window.speechSynthesis.cancel();
+      speakNextTurn();
+    }
   });
 });
 
-checkHealth();
+refreshBadge();

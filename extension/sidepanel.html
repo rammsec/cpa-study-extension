@@ -10,14 +10,15 @@
   <header class="app-header">
     <div>
       <h1>CPA Study Assistant</h1>
-      <p class="subtitle">Simple Technical English + Audio</p>
+      <p class="subtitle">Standalone · Simple English + Audio</p>
     </div>
-    <span id="statusBadge" class="badge badge-idle">Checking…</span>
+    <span id="statusBadge" class="badge badge-idle">Setup</span>
   </header>
 
-  <nav class="tabs">
+  <nav class="tabs tabs-3">
     <button id="tabSummary" class="tab active" type="button">Study Page</button>
     <button id="tabHistory" class="tab" type="button">History</button>
+    <button id="tabSettings" class="tab" type="button">Settings</button>
   </nav>
 
   <main>
@@ -33,7 +34,7 @@
           <button id="summarizeBtn" class="btn-primary" type="button">
             Read &amp; Summarise
           </button>
-          <button id="refreshBtn" class="btn-secondary" type="button" title="Regenerate fresh summary & audio">
+          <button id="refreshBtn" class="btn-secondary" type="button" title="Regenerate fresh summary & script">
             ↻
           </button>
         </div>
@@ -47,12 +48,17 @@
           <p id="tldrText" class="tldr"></p>
         </div>
 
-        <div id="audioCard" class="card hidden">
+        <div id="audioCard" class="card">
           <div class="card-header-row">
             <h3>Listen</h3>
-            <span id="audioProvider" class="chip"></span>
+            <span id="audioProvider" class="chip">Built-in Voices</span>
           </div>
-          <audio id="audioPlayer" controls preload="metadata"></audio>
+          <p id="nowSpeaking" class="meta-text">Ready to play.</p>
+          <div class="speech-controls">
+            <button id="playBtn" class="btn-small btn-accent" type="button">▶ Play</button>
+            <button id="pauseBtn" class="btn-small" type="button">⏸ Pause</button>
+            <button id="stopBtn" class="btn-small" type="button">■ Stop</button>
+          </div>
           <div class="audio-controls">
             <div class="speed-buttons">
               <button type="button" class="speed-btn active" data-speed="1">1x</button>
@@ -60,7 +66,7 @@
               <button type="button" class="speed-btn" data-speed="1.5">1.5x</button>
               <button type="button" class="speed-btn" data-speed="2">2x</button>
             </div>
-            <a id="downloadAudio" class="download-link" download>Download Audio</a>
+            <span class="meta-text" id="turnCounter"></span>
           </div>
         </div>
 
@@ -97,6 +103,43 @@
         <button id="reloadHistoryBtn" class="btn-small" type="button">Refresh</button>
       </div>
       <div id="historyList" class="history-list"></div>
+    </section>
+
+    <section id="settingsView" class="hidden">
+      <div class="card">
+        <h2>Extension Settings</h2>
+        <p class="meta-text">
+          Works directly in Chrome — no Python server needed. Your API key is stored only on this laptop inside Chrome.
+        </p>
+
+        <label class="control-label" for="geminiApiKey">Free Gemini API Key</label>
+        <input
+          id="geminiApiKey"
+          class="text-input"
+          type="password"
+          placeholder="Paste key from aistudio.google.com/apikey"
+        />
+
+        <label class="control-label" for="geminiModel">Gemini Model</label>
+        <select id="geminiModel">
+          <option value="gemini-2.5-flash">gemini-2.5-flash (Fast &amp; Free)</option>
+          <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+        </select>
+
+        <div class="button-row" style="margin-top: 10px;">
+          <button id="saveSettingsBtn" class="btn-primary" type="button">Save Settings</button>
+        </div>
+        <p id="settingsMessage" class="status-text"></p>
+      </div>
+
+      <div class="card">
+        <h3>Get a Free Key</h3>
+        <p class="meta-text">
+          1. Visit <strong>aistudio.google.com/apikey</strong><br />
+          2. Create a free API key<br />
+          3. Paste it above and click <strong>Save Settings</strong> on each laptop.
+        </p>
+      </div>
     </section>
   </main>
 

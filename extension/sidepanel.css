@@ -91,6 +91,37 @@ h3 {
   margin-bottom: 12px;
 }
 
+.tabs-3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+.text-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+
+.speech-controls {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.btn-accent {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+
+.btn-accent:hover {
+  background: var(--primary-hover);
+}
+
 .tab {
   padding: 8px;
   border: 1px solid var(--border);

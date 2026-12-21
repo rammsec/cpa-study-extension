@@ -1,49 +1,33 @@
-# CPA Study Assistant (Chrome Extension + Local Free AI/TTS)
+# CPA Study Assistant (Standalone Chrome Extension)
 
-A local Windows-friendly Chrome extension (Manifest V3 Side Panel) designed for **CPA exam preparation**.
+A **standalone, zero-server** Chrome extension (Manifest V3 Side Panel) designed for **CPA exam preparation**.
+It runs directly inside Chrome — so you can install it on **multiple Windows laptops** in 2 minutes with **no Python, no `setup.bat`, and no `start.bat` needed**.
 
 Click **Read & Summarise** on any study webpage to get:
 - **Simple Technical English summary** (TL;DR + Key Concepts)
 - **Everyday analogies & examples**
 - **CPA exam tips & clickable flashcards**
-- **Easy-to-listen audio** in **2-Person Conversation (Tutor + Student)** or **Lecturer** mode
-- **Local SQLite history** so you can re-open and replay any topic instantly without regenerating
-
-100% free-tool stack:
-- **AI:** Google **Gemini API** free tier (`gemini-2.5-flash`)
-- **TTS:** Local open-source **Kokoro-TTS** (`auto` fallback to free lightweight **Edge-TTS**)
-- **Storage:** Local **SQLite** database + `data/audio/`
+- **Easy-to-listen audio** in **2-Person Conversation (Tutor + Student)** or **Lecturer** mode using Chrome/Windows' built-in multi-voice Speech Synthesis (Play, Pause, Stop, `1x / 1.25x / 1.5x / 2x`)
+- **Saved History** stored locally inside Chrome (`chrome.storage.local`)
 
 ---
 
-## Windows Setup (5 minutes)
+## Setup on Each Windows Laptop (2 minutes)
 
-1. **Install Python 3.10+** (make sure to check *"Add Python to PATH"*).
-2. **Run `setup.bat`** (double-click it). This creates `.venv`, installs dependencies, and copies `backend\.env.example` to `backend\.env`.
-3. **Add your free Gemini API key:**
-   - Get a free key at [Google AI Studio](https://aistudio.google.com/apikey)
-   - Open `backend\.env` and set `GEMINI_API_KEY=your_key_here`
-   - *(Optional)* To test the UI immediately without an API key, set `DEMO_MODE=1`.
-4. **Optional — Enable local Kokoro-TTS:**
-   - `TTS_PROVIDER=auto` uses `kokoro` if installed and falls back to `edge-tts` automatically.
-   - To install Kokoro locally:
-     ```bat
-     .venv\Scripts\activate.bat
-     pip install kokoro numpy soundfile
-     ```
-5. **Start the local backend:** double-click **`start.bat`**.
-   - Keep this window open while studying. Server runs at `http://127.0.0.1:8000`.
-6. **Load the Chrome Extension:**
-   - Open `chrome://extensions`
-   - Enable **Developer mode** (top right)
-   - Click **Load unpacked** and select the `extension` folder inside this repo
-   - Pin **CPA Study Assistant** to your toolbar and click it on any CPA study page!
+1. Download or clone this repository on the laptop.
+2. Open Chrome and go to `chrome://extensions`.
+3. Turn on **Developer mode** (top right).
+4. Click **Load unpacked** and select the **`extension`** folder.
+5. Pin **CPA Study Assistant** to your Chrome toolbar and click it.
+6. Open the **Settings** tab inside the extension:
+   - Get a free API key at [Google AI Studio](https://aistudio.google.com/apikey)
+   - Paste it into **Free Gemini API Key** and click **Save Settings**.
+7. Open any CPA study webpage and click **Read & Summarise**!
+
+*(Repeat steps 1–6 on your second Windows laptop — you can use the same free Gemini API key.)*
 
 ---
 
-## Running Tests
+## Optional: Local Python Backend (for MP3/WAV Downloads)
 
-```bat
-.venv\Scripts\activate.bat
-pytest -v
-```
+The `backend/` folder is kept in this repo if you ever want to run a local FastAPI server with **Kokoro-TTS** or **Edge-TTS** MP3/WAV file generation. Run `setup.bat` and `start.bat` on Windows to start it.
