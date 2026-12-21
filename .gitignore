@@ -1,0 +1,19 @@
+# Local environment & secrets
+.env
+backend/.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Local SQLite DB & generated audio
+data/
+*.db
+*.sqlite3
+
+# OS
+Thumbs.db
+.DS_Store

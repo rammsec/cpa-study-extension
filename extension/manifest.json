@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "CPA Study Assistant",
+  "version": "1.0.0",
+  "description": "Reads CPA study webpages, creates Simple Technical English summaries with analogies, and generates 2-person conversation or lecturer audio locally.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8000/*",
+    "http://localhost:8000/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Open CPA Study Assistant"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  }
+}

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CPA Study Assistant</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <h1>CPA Study Assistant</h1>
+      <p class="subtitle">Simple Technical English + Audio</p>
+    </div>
+    <span id="statusBadge" class="badge badge-idle">Checking…</span>
+  </header>
+
+  <nav class="tabs">
+    <button id="tabSummary" class="tab active" type="button">Study Page</button>
+    <button id="tabHistory" class="tab" type="button">History</button>
+  </nav>
+
+  <main>
+    <section id="summaryView">
+      <div class="controls-card">
+        <label class="control-label" for="voiceMode">Audio Style</label>
+        <select id="voiceMode">
+          <option value="conversation">2-Person Conversation (Tutor + Student)</option>
+          <option value="lecturer">Lecturer Explaining (1 Voice)</option>
+        </select>
+
+        <div class="button-row">
+          <button id="summarizeBtn" class="btn-primary" type="button">
+            Read &amp; Summarise
+          </button>
+          <button id="refreshBtn" class="btn-secondary" type="button" title="Regenerate fresh summary & audio">
+            ↻
+          </button>
+        </div>
+        <p id="statusMessage" class="status-text"></p>
+      </div>
+
+      <div id="resultContainer" class="hidden">
+        <div class="card">
+          <h2 id="topicTitle"></h2>
+          <p id="topicMeta" class="meta-text"></p>
+          <p id="tldrText" class="tldr"></p>
+        </div>
+
+        <div id="audioCard" class="card hidden">
+          <div class="card-header-row">
+            <h3>Listen</h3>
+            <span id="audioProvider" class="chip"></span>
+          </div>
+          <audio id="audioPlayer" controls preload="metadata"></audio>
+          <div class="audio-controls">
+            <div class="speed-buttons">
+              <button type="button" class="speed-btn active" data-speed="1">1x</button>
+              <button type="button" class="speed-btn" data-speed="1.25">1.25x</button>
+              <button type="button" class="speed-btn" data-speed="1.5">1.5x</button>
+              <button type="button" class="speed-btn" data-speed="2">2x</button>
+            </div>
+            <a id="downloadAudio" class="download-link" download>Download Audio</a>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Key Concepts</h3>
+          <ul id="conceptsList" class="clean-list"></ul>
+        </div>
+
+        <div class="card">
+          <h3>Analogies &amp; Examples</h3>
+          <div id="analogiesList"></div>
+        </div>
+
+        <div class="card">
+          <h3>CPA Exam Tips</h3>
+          <ul id="tipsList" class="clean-list"></ul>
+        </div>
+
+        <div class="card">
+          <h3>Quick Flashcards</h3>
+          <div id="flashcardsList"></div>
+        </div>
+
+        <details class="card">
+          <summary class="details-summary">View Audio Script</summary>
+          <div id="scriptList" class="script-list"></div>
+        </details>
+      </div>
+    </section>
+
+    <section id="historyView" class="hidden">
+      <div class="card-header-row history-header">
+        <h2>Saved Study Notes</h2>
+        <button id="reloadHistoryBtn" class="btn-small" type="button">Refresh</button>
+      </div>
+      <div id="historyList" class="history-list"></div>
+    </section>
+  </main>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>
