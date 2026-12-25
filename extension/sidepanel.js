@@ -48,7 +48,10 @@ const pauseBtn = document.getElementById("pauseBtn");
 const stopBtn = document.getElementById("stopBtn");
 const nowSpeaking = document.getElementById("nowSpeaking");
 const turnCounter = document.getElementById("turnCounter");
+const downloadPdfBtn = document.getElementById("downloadPdfBtn");
+const downloadScriptBtn = document.getElementById("downloadScriptBtn");
 
+let currentNote = null;
 let currentScript = [];
 let currentVoiceMode = "conversation";
 let currentSpeed = 1;
@@ -551,6 +554,7 @@ function pauseSpeech() {
 
 function renderNote(note) {
   stopSpeech();
+  currentNote = note;
   const summary = note.summary || {};
   currentScript = Array.isArray(note.script) ? note.script : [];
   currentVoiceMode = note.voice_mode || "conversation";
@@ -895,6 +899,109 @@ if (copyUpdateCmdBtn) {
         updateMessage.classList.add("error");
       }
     }
+  });
+}
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function makeSafeFilename(title, ext) {
+  const slug = String(title || "cpa-summary")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 50);
+  return `${slug || "cpa-summary"}.${ext}`;
+}
+
+if (downloadPdfBtn) {
+  downloadPdfBtn.addEventListener("click", () => {
+    if (!currentNote) return;
+    const s = currentNote.summary || {};
+    const title = s.title || currentNote.title || "CPA Study Summary";
+    const url = currentNote.url || "";
+    const visuals = Array.isArray(s.visuals_and_formulas)
+      ? s.visuals_and_formulas
+      : [];
+    const concepts = Array.isArray(s.key_concepts) ? s.key_concepts : [];
+    const analogies = Array.isArray(s.analogies) ? s.analogies : [];
+    const tips = Array.isArray(s.exam_tips) ? s.exam_tips : [];
+    const cards = Array.isArray(s.flashcards) ? s.flashcards : [];
+    const script = Array.isArray(currentNote.script) ? currentNote.script : [];
+
+    const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(title)}</title>
+  <style>
+    body { font-family: "Segoe UI", Arial, sans-serif; color: #1b2430; max-width: 780px; margin: 28px auto; padding: 0 20px; line-height: 1.5; }
+    h1 { margin: 0 0 4px; font-size: 22px; }
+    h2 { margin: 20px 0 8px; font-size: 15px; color: #2563eb; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
+    .meta { font-size: 12px; color: #5c6b7f; margin-bottom: 14px; word-break: break-all; }
+    .tldr { background: #eff6ff; padding: 12px; border-radius: 8px; }
+    .block { border-left: 3px solid #2563eb; padding-left: 10px; margin: 10px 0; }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 6px; }
+    .speaker { font-weight: 700; text-transform: uppercase; font-size: 11px; color: #475569; }
+    @media print { body { margin: 12px auto; } }
+  </style>
+</head>
+<body>
+  <h1>${escapeHtml(title)}</h1>
+  <div class="meta">Source: ${escapeHtml(url)}<br />Mode: ${escapeHtml(currentNote.voice_mode || "conversation")}</div>
+  <div class="tldr">${escapeHtml(s.tldr || "")}</div>
+  ${visuals.length ? `<h2>Visuals, Flowcharts &amp; Formulas</h2>${visuals.map((v) => `<div class="block"><strong>[${escapeHtml((v.type || "visual").toUpperCase())}] ${escapeHtml(v.name || "")}</strong><br />${escapeHtml(v.explanation || "")}</div>`).join("")}` : ""}
+  ${concepts.length ? `<h2>Key Concepts</h2><ul>${concepts.map((c) => `<li><strong>${escapeHtml(c.term || "")}:</strong> ${escapeHtml(c.explanation || "")}</li>`).join("")}</ul>` : ""}
+  ${analogies.length ? `<h2>Analogies &amp; Examples</h2>${analogies.map((a) => `<div class="block"><strong>${escapeHtml(a.concept || "")}</strong><br />${escapeHtml(a.analogy || "")}${a.example ? `<br /><em>Example: ${escapeHtml(a.example)}</em>` : ""}</div>`).join("")}` : ""}
+  ${tips.length ? `<h2>CPA Exam Tips</h2><ul>${tips.map((t) => `<li>${escapeHtml(t)}</li>`).join("")}</ul>` : ""}
+  ${cards.length ? `<h2>Quick Flashcards</h2><ul>${cards.map((c) => `<li><strong>Q:</strong> ${escapeHtml(c.question || "")}<br /><strong>A:</strong> ${escapeHtml(c.answer || "")}</li>`).join("")}</ul>` : ""}
+  ${script.length ? `<h2>Audio Script</h2>${script.map((l) => `<p><span class="speaker">${escapeHtml(l.speaker || "speaker")}:</span> ${escapeHtml(l.text || "")}</p>`).join("")}` : ""}
+</body>
+</html>`;
+
+    const win = window.open("", "_blank");
+    if (!win) {
+      setStatus("Popup blocked — allow popups for this extension to save PDF.", true);
+      return;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 250);
+  });
+}
+
+if (downloadScriptBtn) {
+  downloadScriptBtn.addEventListener("click", () => {
+    if (!currentNote) return;
+    const s = currentNote.summary || {};
+    const title = s.title || currentNote.title || "CPA Study Summary";
+    const lines = [
+      title,
+      currentNote.url ? `Source: ${currentNote.url}` : "",
+      "",
+      "--- AUDIO SCRIPT ---",
+      "",
+      ...(currentNote.script || []).map(
+        (l) => `${String(l.speaker || "speaker").toUpperCase()}: ${l.text || ""}`
+      ),
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = makeSafeFilename(title, "txt");
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    setStatus("Downloaded audio script (.txt).");
   });
 }
 
