@@ -3,6 +3,7 @@ const STORAGE_API_KEY = "gemini_api_key";
 const STORAGE_MODEL_KEY = "gemini_model";
 const STORAGE_TUTOR_VOICE = "tutor_voice_uri";
 const STORAGE_STUDENT_VOICE = "student_voice_uri";
+const STORAGE_DOWNLOAD_FOLDER = "download_folder";
 const MAX_INPUT_CHARS = 30000;
 
 const SYSTEM_PROMPT = `You are an expert CPA (Certified Public Accountant) tutor who explains complex accounting, auditing, tax, and business concepts in Simple Technical English.
@@ -24,6 +25,10 @@ const refreshBtn = document.getElementById("refreshBtn");
 const resultContainer = document.getElementById("resultContainer");
 const visualsCard = document.getElementById("visualsCard");
 const visualsList = document.getElementById("visualsList");
+const examplesSummaryCard = document.getElementById("examplesSummaryCard");
+const examplesSummaryText = document.getElementById("examplesSummaryText");
+const playExamplesBtn = document.getElementById("playExamplesBtn");
+const stopExamplesBtn = document.getElementById("stopExamplesBtn");
 
 const tabSummary = document.getElementById("tabSummary");
 const tabHistory = document.getElementById("tabHistory");
@@ -39,6 +44,7 @@ const geminiApiKeyInput = document.getElementById("geminiApiKey");
 const geminiModelSelect = document.getElementById("geminiModel");
 const tutorVoiceSelect = document.getElementById("tutorVoiceSelect");
 const studentVoiceSelect = document.getElementById("studentVoiceSelect");
+const downloadFolderInput = document.getElementById("downloadFolderInput");
 const previewVoicesBtn = document.getElementById("previewVoicesBtn");
 const saveSettingsBtn = document.getElementById("saveSettingsBtn");
 const settingsMessage = document.getElementById("settingsMessage");
@@ -71,6 +77,7 @@ function setSettingsMessage(text, isError = false) {
 
 let savedTutorVoiceUri = "auto";
 let savedStudentVoiceUri = "auto";
+let savedDownloadFolder = "CPA/FRA";
 
 async function getSettings() {
   const data = await chrome.storage.local.get([
@@ -78,6 +85,7 @@ async function getSettings() {
     STORAGE_MODEL_KEY,
     STORAGE_TUTOR_VOICE,
     STORAGE_STUDENT_VOICE,
+    STORAGE_DOWNLOAD_FOLDER,
   ]);
   const stored = (data[STORAGE_MODEL_KEY] || "").trim();
   const model =
@@ -89,15 +97,19 @@ async function getSettings() {
     model,
     tutorVoiceUri: (data[STORAGE_TUTOR_VOICE] || "auto").trim(),
     studentVoiceUri: (data[STORAGE_STUDENT_VOICE] || "auto").trim(),
+    downloadFolder: (data[STORAGE_DOWNLOAD_FOLDER] || "CPA/FRA").trim(),
   };
 }
 
 async function refreshBadge() {
-  const { apiKey, model, tutorVoiceUri, studentVoiceUri } = await getSettings();
+  const { apiKey, model, tutorVoiceUri, studentVoiceUri, downloadFolder } =
+    await getSettings();
   savedTutorVoiceUri = tutorVoiceUri;
   savedStudentVoiceUri = studentVoiceUri;
+  savedDownloadFolder = downloadFolder || "CPA/FRA";
   geminiApiKeyInput.value = apiKey;
   geminiModelSelect.value = model;
+  if (downloadFolderInput) downloadFolderInput.value = savedDownloadFolder;
   populateVoiceSelects();
   if (apiKey) {
     statusBadge.textContent = "Ready";
@@ -258,6 +270,7 @@ Required JSON schema:
   "analogies": [
     {"concept": "Concept name", "analogy": "Everyday analogy", "example": "Short concrete numeric or practical example"}
   ],
+  "examples_summary": "A clear, easy-to-listen summary (4-6 short sentences) walking through the best concrete example(s) and numeric takeaway from this topic in plain English.",
   "exam_tips": ["Practical CPA exam tip or common trap to avoid"],
   "flashcards": [
     {"question": "Short recall question", "answer": "Short clear answer"}
@@ -393,7 +406,7 @@ function populateVoiceSelects() {
     (a, b) => scoreVoice(b, "en-au") - scoreVoice(a, "en-au")
   );
   const sortedForStudent = [...voices].sort(
-    (a, b) => scoreVoice(b, "en-us") - scoreVoice(a, "en-us")
+    (a, b) => scoreVoice(b, "en-au") - scoreVoice(a, "en-au")
   );
 
   const fill = (selectEl, list, savedUri, autoLabel) => {
@@ -415,13 +428,13 @@ function populateVoiceSelects() {
     tutorVoiceSelect,
     sortedForTutor,
     savedTutorVoiceUri,
-    "Auto (Best Natural en-AU / English)"
+    "Auto (Best Natural en-AU Voice)"
   );
   fill(
     studentVoiceSelect,
     sortedForStudent,
     savedStudentVoiceUri,
-    "Auto (Best Natural en-US / English)"
+    "Auto (2nd Best Natural en-AU Voice)"
   );
 }
 
@@ -443,7 +456,7 @@ function pickVoice(speaker, voiceMode) {
   if (isStudent) {
     const tutorVoice = pickVoice("tutor", "lecturer");
     const sorted = [...pool].sort(
-      (a, b) => scoreVoice(b, "en-us") - scoreVoice(a, "en-us")
+      (a, b) => scoreVoice(b, "en-au") - scoreVoice(a, "en-au")
     );
     const different = sorted.find((v) => !tutorVoice || v.voiceURI !== tutorVoice.voiceURI);
     return different || sorted[0];
@@ -721,6 +734,7 @@ async function runSummarize(forceRefresh = false) {
         visuals_and_formulas: aiResult.visuals_and_formulas || [],
         key_concepts: aiResult.key_concepts || [],
         analogies: aiResult.analogies || [],
+        examples_summary: aiResult.examples_summary || "",
         exam_tips: aiResult.exam_tips || [],
         flashcards: aiResult.flashcards || [],
       },
@@ -801,13 +815,19 @@ saveSettingsBtn.addEventListener("click", async () => {
   const model = geminiModelSelect.value;
   const tutorVoiceUri = tutorVoiceSelect ? tutorVoiceSelect.value : "auto";
   const studentVoiceUri = studentVoiceSelect ? studentVoiceSelect.value : "auto";
+  const downloadFolder = (downloadFolderInput?.value || "CPA/FRA")
+    .trim()
+    .replace(/\\/g, "/")
+    .replace(/^\/+|\/+$/g, "");
   savedTutorVoiceUri = tutorVoiceUri;
   savedStudentVoiceUri = studentVoiceUri;
+  savedDownloadFolder = downloadFolder || "CPA/FRA";
   await chrome.storage.local.set({
     [STORAGE_API_KEY]: apiKey,
     [STORAGE_MODEL_KEY]: model,
     [STORAGE_TUTOR_VOICE]: tutorVoiceUri,
     [STORAGE_STUDENT_VOICE]: studentVoiceUri,
+    [STORAGE_DOWNLOAD_FOLDER]: savedDownloadFolder,
   });
   await refreshBadge();
   setSettingsMessage(
@@ -816,6 +836,28 @@ saveSettingsBtn.addEventListener("click", async () => {
   );
   if (apiKey) setStatus("Ready! Click Read & Summarise on any CPA page.");
 });
+
+if (playExamplesBtn) {
+  playExamplesBtn.addEventListener("click", () => {
+    const text = (examplesSummaryText?.textContent || "").trim();
+    if (!text) return;
+    stopSpeech();
+    const utter = new SpeechSynthesisUtterance(text);
+    const auVoice = pickVoice("tutor", "lecturer");
+    if (auVoice) utter.voice = auVoice;
+    utter.rate = currentSpeed;
+    utter.pitch = 1.0;
+    window.speechSynthesis.speak(utter);
+    setStatus(`Playing Examples Summary (${auVoice?.name || "AU voice"})…`);
+  });
+}
+
+if (stopExamplesBtn) {
+  stopExamplesBtn.addEventListener("click", () => {
+    window.speechSynthesis.cancel();
+    setStatus("Stopped examples audio.");
+  });
+}
 
 if (previewVoicesBtn) {
   previewVoicesBtn.addEventListener("click", () => {
@@ -983,10 +1025,30 @@ if (downloadScriptBtn) {
     if (!currentNote) return;
     const s = currentNote.summary || {};
     const title = s.title || currentNote.title || "CPA Study Summary";
+    const folder = (savedDownloadFolder || "CPA/FRA")
+      .replace(/\\/g, "/")
+      .replace(/^\/+|\/+$/g, "");
+
+    // If a backend MP3/WAV audio URL exists, download the real audio file
+    if (currentNote.audio_url) {
+      const targetName = `${folder}/${makeSafeFilename(title, "mp3")}`;
+      if (chrome.downloads && chrome.downloads.download) {
+        chrome.downloads.download({
+          url: currentNote.audio_url,
+          filename: targetName,
+          saveAs: false,
+        });
+        setStatus(`Saving audio to Downloads/${targetName}`);
+        return;
+      }
+    }
+
+    // Standalone Chrome cannot export live speechSynthesis to MP3, so save the formatted script
     const lines = [
       title,
       currentNote.url ? `Source: ${currentNote.url}` : "",
       "",
+      ...(s.examples_summary ? ["--- EXAMPLES SUMMARY ---", s.examples_summary, ""] : []),
       "--- AUDIO SCRIPT ---",
       "",
       ...(currentNote.script || []).map(
@@ -994,14 +1056,29 @@ if (downloadScriptBtn) {
       ),
     ];
     const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = makeSafeFilename(title, "txt");
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    setStatus("Downloaded audio script (.txt).");
+    const blobUrl = URL.createObjectURL(blob);
+    const filename = `${folder}/${makeSafeFilename(title, "txt")}`;
+
+    if (chrome.downloads && chrome.downloads.download) {
+      chrome.downloads.download({
+        url: blobUrl,
+        filename,
+        saveAs: false,
+      });
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+      setStatus(
+        `Saved script to Downloads/${filename} (for .mp3 files, run optional start.bat).`
+      );
+    } else {
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = makeSafeFilename(title, "txt");
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+      setStatus("Downloaded audio script (.txt).");
+    }
   });
 }
 

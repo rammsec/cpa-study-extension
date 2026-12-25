@@ -8,7 +8,8 @@
     "activeTab",
     "scripting",
     "sidePanel",
-    "storage"
+    "storage",
+    "downloads"
   ],
   "host_permissions": [
     "https://generativelanguage.googleapis.com/*",

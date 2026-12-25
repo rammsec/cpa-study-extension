@@ -90,6 +90,18 @@
           <div id="analogiesList"></div>
         </div>
 
+        <div id="examplesSummaryCard" class="card hidden">
+          <div class="card-header-row">
+            <h3>Examples &amp; Audio Summary</h3>
+            <span class="chip">AU Voice</span>
+          </div>
+          <p id="examplesSummaryText" class="tldr" style="margin-bottom: 8px;"></p>
+          <div class="speech-controls">
+            <button id="playExamplesBtn" class="btn-small btn-accent" type="button">▶ Play Examples Audio</button>
+            <button id="stopExamplesBtn" class="btn-small" type="button">■ Stop</button>
+          </div>
+        </div>
+
         <div class="card">
           <h3>CPA Exam Tips</h3>
           <ul id="tipsList" class="clean-list"></ul>
@@ -109,10 +121,10 @@
           <h3>Export</h3>
           <div class="button-row">
             <button id="downloadPdfBtn" class="btn-primary" type="button">Download PDF</button>
-            <button id="downloadScriptBtn" class="btn-small" type="button">Download Audio Script</button>
+            <button id="downloadScriptBtn" class="btn-small" type="button">Download Audio</button>
           </div>
           <p class="meta-text" style="margin: 6px 0 0;">
-            PDF uses Chrome's Save as PDF (includes source URL). Standalone mode exports the audio script as <code>.txt</code>; for downloadable MP3/WAV audio, run the optional local <code>start.bat</code> backend.
+            Saves under <code>Downloads\CPA\FRA\</code> (configurable in Settings). For real <code>.mp3</code> downloads, run optional <code>start.bat</code>; standalone Chrome cannot record live <code>speechSynthesis</code> to MP3, so it exports the script as <code>.txt</code>.
           </p>
         </div>
       </div>
@@ -151,13 +163,22 @@
 
         <label class="control-label" for="tutorVoiceSelect">Tutor / Lecturer Voice (Auto-prefers Australian)</label>
         <select id="tutorVoiceSelect">
-          <option value="auto">Auto (Best Natural en-AU / English Voice)</option>
+          <option value="auto">Auto (Best Natural en-AU Voice)</option>
         </select>
 
-        <label class="control-label" for="studentVoiceSelect">Student Voice (Auto-prefers US English)</label>
+        <label class="control-label" for="studentVoiceSelect">Student Voice (Auto-prefers Australian)</label>
         <select id="studentVoiceSelect">
-          <option value="auto">Auto (Best Natural en-US / English Voice)</option>
+          <option value="auto">Auto (2nd Best Natural en-AU Voice)</option>
         </select>
+
+        <label class="control-label" for="downloadFolderInput">Download Subfolder (inside Downloads)</label>
+        <input
+          id="downloadFolderInput"
+          class="text-input"
+          type="text"
+          placeholder="CPA/FRA"
+          value="CPA/FRA"
+        />
 
         <div class="button-row" style="margin-top: 6px;">
           <button id="previewVoicesBtn" class="btn-small" type="button" style="width: 100%; padding: 7px;">▶ Test Both Voices</button>
