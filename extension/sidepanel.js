@@ -691,4 +691,40 @@ document.querySelectorAll(".speed-btn").forEach((btn) => {
   });
 });
 
+const downloadUpdateBtn = document.getElementById("downloadUpdateBtn");
+const copyUpdateCmdBtn = document.getElementById("copyUpdateCmdBtn");
+const updateMessage = document.getElementById("updateMessage");
+
+if (downloadUpdateBtn) {
+  downloadUpdateBtn.addEventListener("click", () => {
+    chrome.tabs.create({
+      url: "https://github.com/rammsec/cpa-study-extension/archive/refs/heads/main.zip",
+    });
+    if (updateMessage) {
+      updateMessage.textContent = "Downloading latest ZIP in a new tab…";
+      updateMessage.classList.remove("error");
+    }
+  });
+}
+
+if (copyUpdateCmdBtn) {
+  copyUpdateCmdBtn.addEventListener("click", async () => {
+    const cmd =
+      'Expand-Archive -Path "$HOME\\Downloads\\cpa-study-extension-main.zip" -DestinationPath "C:\\cpa-study-extension-main" -Force';
+    try {
+      await navigator.clipboard.writeText(cmd);
+      if (updateMessage) {
+        updateMessage.textContent =
+          "Copied! Paste into PowerShell, then reload the extension in chrome://extensions.";
+        updateMessage.classList.remove("error");
+      }
+    } catch {
+      if (updateMessage) {
+        updateMessage.textContent = cmd;
+        updateMessage.classList.add("error");
+      }
+    }
+  });
+}
+
 refreshBadge();
