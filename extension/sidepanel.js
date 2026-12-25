@@ -125,14 +125,15 @@ async function extractActiveTabContent() {
   }
 
   const results = await chrome.scripting.executeScript({
-    target: { tabId: tab.id },
+    target: { tabId: tab.id, allFrames: true },
     func: () => {
       const selected = (window.getSelection?.()?.toString() || "").trim();
       if (selected.length >= 30) {
         return {
           url: window.location.href,
-          title: document.title || "CPA Topic",
+          title: document.title || "",
           content: selected,
+          isSelection: true,
         };
       }
 
@@ -142,7 +143,6 @@ async function extractActiveTabContent() {
         clone
           .querySelectorAll("script, style, noscript, svg, canvas, iframe")
           .forEach((node) => node.remove());
-        // Remove nav/footer only when reading from body so we keep main content
         if (el === document.body) {
           clone
             .querySelectorAll("nav, footer, aside")
@@ -169,24 +169,45 @@ async function extractActiveTabContent() {
         if (bestText.length >= 150) break;
       }
 
-      // Final fallback to live body.innerText
       if (bestText.length < 30 && document.body) {
         bestText = (document.body.innerText || "").trim();
       }
 
       return {
         url: window.location.href,
-        title: document.title || "CPA Topic",
+        title: document.title || "",
         content: bestText,
+        isSelection: false,
       };
     },
   });
 
-  const data = results?.[0]?.result;
-  if (!data || !data.content || data.content.length < 30) {
-    throw new Error("Could not find enough readable text on this page.");
+  const frameResults = (results || []).map((r) => r?.result).filter(Boolean);
+  const selectedFrame = frameResults.find((f) => f.isSelection);
+  if (selectedFrame) {
+    return {
+      url: tab.url || selectedFrame.url,
+      title: tab.title || selectedFrame.title || "CPA Topic",
+      content: selectedFrame.content,
+    };
   }
-  return data;
+
+  // Combine unique non-trivial text blocks from top frame + embedded iframes
+  const seen = new Set();
+  const chunks = [];
+  for (const frame of frameResults) {
+    const txt = (frame.content || "").trim();
+    if (txt.length >= 20 && !seen.has(txt)) {
+      seen.add(txt);
+      chunks.push(txt);
+    }
+  }
+
+  return {
+    url: tab.url || frameResults[0]?.url || "",
+    title: tab.title || frameResults[0]?.title || "CPA Topic",
+    content: chunks.join("\n\n").trim(),
+  };
 }
 
 function buildUserPrompt(title, url, content, voiceMode) {
@@ -552,8 +573,18 @@ async function runSummarize(forceRefresh = false) {
     const includeVisuals = includeVisualsEl ? includeVisualsEl.checked : false;
     const screenshot = includeVisuals ? await captureTabScreenshot() : null;
 
+    if ((!page.content || page.content.length < 30) && !screenshot) {
+      throw new Error(
+        "Could not find enough readable text on this page. Try highlighting text or enabling the screenshot option."
+      );
+    }
+
     if (screenshot) {
-      setStatus("Analyzing page text, images, flowcharts & formulas…");
+      setStatus(
+        page.content.length < 30
+          ? "Reading page via screenshot (PDF / iframe / visual view)…"
+          : "Analyzing page text, images, flowcharts & formulas…"
+      );
     }
 
     const aiResult = await callGeminiDirect({
