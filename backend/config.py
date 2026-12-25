@@ -13,7 +13,7 @@ AUDIO_DIR = DATA_DIR / "audio"
 DB_PATH = Path(os.getenv("CPA_DB_PATH", DATA_DIR / "cpa_notes.db"))
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 
 # Free TTS provider: "kokoro" (local open-source), "edge" (free Edge neural voices), or "auto"
 TTS_PROVIDER = os.getenv("TTS_PROVIDER", "auto").strip().lower()

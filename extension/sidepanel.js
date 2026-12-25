@@ -63,9 +63,14 @@ function setSettingsMessage(text, isError = false) {
 
 async function getSettings() {
   const data = await chrome.storage.local.get([STORAGE_API_KEY, STORAGE_MODEL_KEY]);
+  const stored = (data[STORAGE_MODEL_KEY] || "").trim();
+  const model =
+    !stored || stored === "gemini-2.0-flash" || stored === "gemini-2.5-flash"
+      ? "gemini-3.5-flash-lite"
+      : stored;
   return {
     apiKey: (data[STORAGE_API_KEY] || "").trim(),
-    model: (data[STORAGE_MODEL_KEY] || "gemini-2.5-flash").trim(),
+    model,
   };
 }
 
