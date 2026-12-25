@@ -138,6 +138,20 @@
           <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Legacy Ultra-Low Cost)</option>
         </select>
 
+        <label class="control-label" for="tutorVoiceSelect">Tutor / Lecturer Voice (Auto-prefers Australian)</label>
+        <select id="tutorVoiceSelect">
+          <option value="auto">Auto (Best Natural en-AU / English Voice)</option>
+        </select>
+
+        <label class="control-label" for="studentVoiceSelect">Student Voice (Auto-prefers US English)</label>
+        <select id="studentVoiceSelect">
+          <option value="auto">Auto (Best Natural en-US / English Voice)</option>
+        </select>
+
+        <div class="button-row" style="margin-top: 6px;">
+          <button id="previewVoicesBtn" class="btn-small" type="button" style="width: 100%; padding: 7px;">▶ Test Both Voices</button>
+        </div>
+
         <div class="button-row" style="margin-top: 10px;">
           <button id="saveSettingsBtn" class="btn-primary" type="button">Save Settings</button>
         </div>

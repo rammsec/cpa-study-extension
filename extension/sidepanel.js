@@ -1,6 +1,8 @@
 const STORAGE_NOTES_KEY = "cpa_saved_notes";
 const STORAGE_API_KEY = "gemini_api_key";
 const STORAGE_MODEL_KEY = "gemini_model";
+const STORAGE_TUTOR_VOICE = "tutor_voice_uri";
+const STORAGE_STUDENT_VOICE = "student_voice_uri";
 const MAX_INPUT_CHARS = 30000;
 
 const SYSTEM_PROMPT = `You are an expert CPA (Certified Public Accountant) tutor who explains complex accounting, auditing, tax, and business concepts in Simple Technical English.
@@ -35,6 +37,9 @@ const historyList = document.getElementById("historyList");
 
 const geminiApiKeyInput = document.getElementById("geminiApiKey");
 const geminiModelSelect = document.getElementById("geminiModel");
+const tutorVoiceSelect = document.getElementById("tutorVoiceSelect");
+const studentVoiceSelect = document.getElementById("studentVoiceSelect");
+const previewVoicesBtn = document.getElementById("previewVoicesBtn");
 const saveSettingsBtn = document.getElementById("saveSettingsBtn");
 const settingsMessage = document.getElementById("settingsMessage");
 
@@ -61,8 +66,16 @@ function setSettingsMessage(text, isError = false) {
   settingsMessage.classList.toggle("error", isError);
 }
 
+let savedTutorVoiceUri = "auto";
+let savedStudentVoiceUri = "auto";
+
 async function getSettings() {
-  const data = await chrome.storage.local.get([STORAGE_API_KEY, STORAGE_MODEL_KEY]);
+  const data = await chrome.storage.local.get([
+    STORAGE_API_KEY,
+    STORAGE_MODEL_KEY,
+    STORAGE_TUTOR_VOICE,
+    STORAGE_STUDENT_VOICE,
+  ]);
   const stored = (data[STORAGE_MODEL_KEY] || "").trim();
   const model =
     !stored || stored === "gemini-2.0-flash" || stored === "gemini-2.5-flash"
@@ -71,13 +84,18 @@ async function getSettings() {
   return {
     apiKey: (data[STORAGE_API_KEY] || "").trim(),
     model,
+    tutorVoiceUri: (data[STORAGE_TUTOR_VOICE] || "auto").trim(),
+    studentVoiceUri: (data[STORAGE_STUDENT_VOICE] || "auto").trim(),
   };
 }
 
 async function refreshBadge() {
-  const { apiKey, model } = await getSettings();
+  const { apiKey, model, tutorVoiceUri, studentVoiceUri } = await getSettings();
+  savedTutorVoiceUri = tutorVoiceUri;
+  savedStudentVoiceUri = studentVoiceUri;
   geminiApiKeyInput.value = apiKey;
   geminiModelSelect.value = model;
+  populateVoiceSelects();
   if (apiKey) {
     statusBadge.textContent = "Ready";
     statusBadge.className = "badge badge-ok";
@@ -337,20 +355,102 @@ async function callGeminiDirect({
 
 // --- Built-in Multi-Voice Speech Synthesis ---
 
-function pickVoice(speaker, voiceMode) {
-  const voices = window.speechSynthesis.getVoices();
+function scoreVoice(voice, preferredLang) {
+  const name = (voice.name || "").toLowerCase();
+  const lang = (voice.lang || "").toLowerCase();
+  let score = 0;
+
+  if (lang === preferredLang) score += 40;
+  else if (lang.startsWith(preferredLang.slice(0, 2))) score += 15;
+
+  // Strongly prefer modern human-sounding neural/natural voices over old SAPI5 desktop voices
+  if (name.includes("natural")) score += 60;
+  if (name.includes("neural")) score += 55;
+  if (name.includes("online")) score += 45;
+  if (name.includes("google")) score += 35;
+  if (name.includes("natasha") || name.includes("william") || name.includes("aria") || name.includes("jenny") || name.includes("guy")) {
+    score += 15;
+  }
+  if (name.includes("desktop") || name.includes("david") || name.includes("zira") || name.includes("mark")) {
+    score -= 20;
+  }
+  return score;
+}
+
+function getEnglishVoices() {
+  const voices = window.speechSynthesis.getVoices() || [];
   const english = voices.filter((v) => /^en(-|_)/i.test(v.lang));
-  const pool = english.length ? english : voices;
+  return english.length ? english : voices;
+}
+
+function populateVoiceSelects() {
+  if (!tutorVoiceSelect || !studentVoiceSelect) return;
+  const voices = getEnglishVoices();
+  const sortedForTutor = [...voices].sort(
+    (a, b) => scoreVoice(b, "en-au") - scoreVoice(a, "en-au")
+  );
+  const sortedForStudent = [...voices].sort(
+    (a, b) => scoreVoice(b, "en-us") - scoreVoice(a, "en-us")
+  );
+
+  const fill = (selectEl, list, savedUri, autoLabel) => {
+    selectEl.innerHTML = "";
+    const autoOpt = document.createElement("option");
+    autoOpt.value = "auto";
+    autoOpt.textContent = autoLabel;
+    selectEl.appendChild(autoOpt);
+    list.forEach((v) => {
+      const opt = document.createElement("option");
+      opt.value = v.voiceURI;
+      opt.textContent = `${v.name} (${v.lang})`;
+      selectEl.appendChild(opt);
+    });
+    selectEl.value = list.some((v) => v.voiceURI === savedUri) ? savedUri : "auto";
+  };
+
+  fill(
+    tutorVoiceSelect,
+    sortedForTutor,
+    savedTutorVoiceUri,
+    "Auto (Best Natural en-AU / English)"
+  );
+  fill(
+    studentVoiceSelect,
+    sortedForStudent,
+    savedStudentVoiceUri,
+    "Auto (Best Natural en-US / English)"
+  );
+}
+
+if (typeof window !== "undefined" && window.speechSynthesis) {
+  window.speechSynthesis.onvoiceschanged = populateVoiceSelects;
+}
+
+function pickVoice(speaker, voiceMode) {
+  const pool = getEnglishVoices();
   if (!pool.length) return null;
 
-  if (voiceMode === "lecturer" || speaker === "lecturer") {
-    return pool[0];
+  const isStudent = voiceMode === "conversation" && speaker === "student";
+  const selectedUri = isStudent ? savedStudentVoiceUri : savedTutorVoiceUri;
+  if (selectedUri && selectedUri !== "auto") {
+    const manual = pool.find((v) => v.voiceURI === selectedUri);
+    if (manual) return manual;
   }
-  // Pick two distinct voices when available for Tutor vs Student
-  if (speaker === "student") {
-    return pool[1] || pool[0];
+
+  if (isStudent) {
+    const tutorVoice = pickVoice("tutor", "lecturer");
+    const sorted = [...pool].sort(
+      (a, b) => scoreVoice(b, "en-us") - scoreVoice(a, "en-us")
+    );
+    const different = sorted.find((v) => !tutorVoice || v.voiceURI !== tutorVoice.voiceURI);
+    return different || sorted[0];
   }
-  return pool[0];
+
+  // Tutor / Lecturer: prefer Australian English Natural/Neural voice first
+  const sorted = [...pool].sort(
+    (a, b) => scoreVoice(b, "en-au") - scoreVoice(a, "en-au")
+  );
+  return sorted[0];
 }
 
 function stopSpeech() {
@@ -388,9 +488,18 @@ function speakNextTurn() {
   const voice = pickVoice(speaker, currentVoiceMode);
   if (voice) utter.voice = voice;
   utter.rate = currentSpeed;
-  // Slightly different pitch helps distinguish Tutor vs Student even on 1-voice systems
-  if (currentVoiceMode === "conversation") {
-    utter.pitch = speaker === "student" ? 1.12 : 0.96;
+  // Keep pitch natural (1.0) so voices don't sound robotic; only shift slightly if only 1 voice exists
+  const tutorVoice = pickVoice("tutor", "lecturer");
+  const studentVoice = pickVoice("student", "conversation");
+  if (
+    currentVoiceMode === "conversation" &&
+    tutorVoice &&
+    studentVoice &&
+    tutorVoice.voiceURI === studentVoice.voiceURI
+  ) {
+    utter.pitch = speaker === "student" ? 1.08 : 0.97;
+  } else {
+    utter.pitch = 1.0;
   }
 
   nowSpeaking.textContent = `${speaker.toUpperCase()}: ${text.slice(0, 80)}${
@@ -686,9 +795,15 @@ function switchTab(tab) {
 saveSettingsBtn.addEventListener("click", async () => {
   const apiKey = geminiApiKeyInput.value.trim();
   const model = geminiModelSelect.value;
+  const tutorVoiceUri = tutorVoiceSelect ? tutorVoiceSelect.value : "auto";
+  const studentVoiceUri = studentVoiceSelect ? studentVoiceSelect.value : "auto";
+  savedTutorVoiceUri = tutorVoiceUri;
+  savedStudentVoiceUri = studentVoiceUri;
   await chrome.storage.local.set({
     [STORAGE_API_KEY]: apiKey,
     [STORAGE_MODEL_KEY]: model,
+    [STORAGE_TUTOR_VOICE]: tutorVoiceUri,
+    [STORAGE_STUDENT_VOICE]: studentVoiceUri,
   });
   await refreshBadge();
   setSettingsMessage(
@@ -697,6 +812,31 @@ saveSettingsBtn.addEventListener("click", async () => {
   );
   if (apiKey) setStatus("Ready! Click Read & Summarise on any CPA page.");
 });
+
+if (previewVoicesBtn) {
+  previewVoicesBtn.addEventListener("click", () => {
+    savedTutorVoiceUri = tutorVoiceSelect ? tutorVoiceSelect.value : "auto";
+    savedStudentVoiceUri = studentVoiceSelect ? studentVoiceSelect.value : "auto";
+    window.speechSynthesis.cancel();
+    const tutor = pickVoice("tutor", "lecturer");
+    const student = pickVoice("student", "conversation");
+    const u1 = new SpeechSynthesisUtterance(
+      "Hi! I am your CPA tutor explaining this topic in simple English."
+    );
+    if (tutor) u1.voice = tutor;
+    u1.rate = currentSpeed;
+    const u2 = new SpeechSynthesisUtterance(
+      "Thanks! Can you give me a quick everyday example?"
+    );
+    if (student) u2.voice = student;
+    u2.rate = currentSpeed;
+    window.speechSynthesis.speak(u1);
+    window.speechSynthesis.speak(u2);
+    setSettingsMessage(
+      `Tutor: ${tutor?.name || "default"} · Student: ${student?.name || "default"}`
+    );
+  });
+}
 
 summarizeBtn.addEventListener("click", () => runSummarize(false));
 refreshBtn.addEventListener("click", () => runSummarize(true));
