@@ -15,6 +15,7 @@ Rules:
 - Use short, clear sentences and plain everyday words.
 - Keep official CPA terms, but define each term immediately in simple words.
 - Make analogies relatable to everyday life (e.g., coffee shop, home rent, savings jar, gym membership).
+- Also explain any formulas, tables, diagrams, flowcharts, or illustrations in plain English (break formulas down step by step with a quick example).
 - Focus on what actually matters for passing the CPA exam.
 - Return ONLY valid JSON matching the requested schema. Do not wrap in markdown fences.
 """

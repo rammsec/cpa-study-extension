@@ -9,15 +9,19 @@ Rules:
 - Use short, clear sentences and plain everyday words.
 - Keep official CPA terms, but define each term immediately in simple words.
 - Make analogies relatable to everyday life (e.g., coffee shop, home rent, savings jar, gym membership).
+- Carefully inspect any attached page screenshot for images, illustrations, diagrams, flowcharts, tables, and formulas. Explain every visual step-by-step and break every formula down into plain words with a short numeric example.
 - Focus on what actually matters for passing the CPA exam.
 - Return ONLY valid JSON matching the requested schema. Do not wrap in markdown fences.`;
 
 const statusBadge = document.getElementById("statusBadge");
 const statusMessage = document.getElementById("statusMessage");
 const voiceModeEl = document.getElementById("voiceMode");
+const includeVisualsEl = document.getElementById("includeVisuals");
 const summarizeBtn = document.getElementById("summarizeBtn");
 const refreshBtn = document.getElementById("refreshBtn");
 const resultContainer = document.getElementById("resultContainer");
+const visualsCard = document.getElementById("visualsCard");
+const visualsList = document.getElementById("visualsList");
 
 const tabSummary = document.getElementById("tabSummary");
 const tabHistory = document.getElementById("tabHistory");
@@ -198,6 +202,9 @@ Required JSON schema:
 {
   "title": "Clean short topic title",
   "tldr": "One clear paragraph in Simple Technical English summarizing the topic.",
+  "visuals_and_formulas": [
+    {"type": "formula | flowchart | diagram | image | table", "name": "Short label", "explanation": "Plain-English step-by-step explanation or formula breakdown with a quick example"}
+  ],
   "key_concepts": [
     {"term": "Term name", "explanation": "Short plain-English explanation"}
   ],
@@ -213,8 +220,26 @@ Required JSON schema:
   ]
 }
 
+If the page or screenshot has images, illustrations, flowcharts, diagrams, or formulas, make sure to explain them in "visuals_and_formulas" AND briefly mention the key ones in "script". If there are none, return an empty array [].
+
 Webpage Content:
 ${clipped}`;
+}
+
+async function captureTabScreenshot() {
+  try {
+    const dataUrl = await chrome.tabs.captureVisibleTab(null, {
+      format: "jpeg",
+      quality: 75,
+    });
+    if (!dataUrl || !dataUrl.includes(",")) return null;
+    return {
+      mimeType: "image/jpeg",
+      data: dataUrl.split(",")[1],
+    };
+  } catch {
+    return null;
+  }
 }
 
 function extractJson(rawText) {
@@ -225,10 +250,28 @@ function extractJson(rawText) {
   return JSON.parse(text);
 }
 
-async function callGeminiDirect({ apiKey, model, title, url, content, voiceMode }) {
+async function callGeminiDirect({
+  apiKey,
+  model,
+  title,
+  url,
+  content,
+  voiceMode,
+  screenshot,
+}) {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const parts = [{ text: buildUserPrompt(title, url, content, voiceMode) }];
+  if (screenshot && screenshot.data) {
+    parts.push({
+      inlineData: {
+        mimeType: screenshot.mimeType,
+        data: screenshot.data,
+      },
+    });
+  }
 
   const res = await fetch(endpoint, {
     method: "POST",
@@ -238,7 +281,7 @@ async function callGeminiDirect({ apiKey, model, title, url, content, voiceMode 
       contents: [
         {
           role: "user",
-          parts: [{ text: buildUserPrompt(title, url, content, voiceMode) }],
+          parts,
         },
       ],
       generationConfig: {
@@ -387,6 +430,28 @@ function renderNote(note) {
     ? `0 / ${currentScript.length}`
     : "";
 
+  const visuals = Array.isArray(summary.visuals_and_formulas)
+    ? summary.visuals_and_formulas
+    : [];
+  visualsList.innerHTML = "";
+  if (visuals.length) {
+    visuals.forEach((item) => {
+      const div = document.createElement("div");
+      div.className = "analogy-item";
+      const label = document.createElement("strong");
+      const kind = item.type ? `[${String(item.type).toUpperCase()}] ` : "";
+      label.textContent = `${kind}${item.name || "Visual"}`;
+      const desc = document.createElement("p");
+      desc.style.margin = "2px 0";
+      desc.textContent = item.explanation || "";
+      div.append(label, desc);
+      visualsList.appendChild(div);
+    });
+    visualsCard.classList.remove("hidden");
+  } else {
+    visualsCard.classList.add("hidden");
+  }
+
   const conceptsList = document.getElementById("conceptsList");
   conceptsList.innerHTML = "";
   (summary.key_concepts || []).forEach((item) => {
@@ -479,6 +544,13 @@ async function runSummarize(forceRefresh = false) {
       }
     }
 
+    const includeVisuals = includeVisualsEl ? includeVisualsEl.checked : false;
+    const screenshot = includeVisuals ? await captureTabScreenshot() : null;
+
+    if (screenshot) {
+      setStatus("Analyzing page text, images, flowcharts & formulas…");
+    }
+
     const aiResult = await callGeminiDirect({
       apiKey,
       model,
@@ -486,6 +558,7 @@ async function runSummarize(forceRefresh = false) {
       url: page.url,
       content: page.content,
       voiceMode,
+      screenshot,
     });
 
     const note = {
@@ -496,6 +569,7 @@ async function runSummarize(forceRefresh = false) {
       summary: {
         title: aiResult.title || page.title,
         tldr: aiResult.tldr || "",
+        visuals_and_formulas: aiResult.visuals_and_formulas || [],
         key_concepts: aiResult.key_concepts || [],
         analogies: aiResult.analogies || [],
         exam_tips: aiResult.exam_tips || [],

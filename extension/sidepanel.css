@@ -122,6 +122,20 @@ h3 {
   background: var(--primary-hover);
 }
 
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+
+.checkbox-row input {
+  margin: 0;
+}
+
 .tab {
   padding: 8px;
   border: 1px solid var(--border);

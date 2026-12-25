@@ -30,6 +30,11 @@
           <option value="lecturer">Lecturer Explaining (1 Voice)</option>
         </select>
 
+        <label class="checkbox-row">
+          <input id="includeVisuals" type="checkbox" checked />
+          <span>Include images, flowcharts &amp; formulas (screenshot)</span>
+        </label>
+
         <div class="button-row">
           <button id="summarizeBtn" class="btn-primary" type="button">
             Read &amp; Summarise
@@ -68,6 +73,11 @@
             </div>
             <span class="meta-text" id="turnCounter"></span>
           </div>
+        </div>
+
+        <div id="visualsCard" class="card hidden">
+          <h3>Visuals, Flowcharts &amp; Formulas</h3>
+          <div id="visualsList"></div>
         </div>
 
         <div class="card">
